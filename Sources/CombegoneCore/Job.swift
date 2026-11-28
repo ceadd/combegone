@@ -39,7 +39,7 @@ public final class JobQueue: ObservableObject {
     @Published public private(set) var jobs: [Job] = []
     private let pipeline: Pipeline
     private let options: () -> ProcessingOptions
-    private var current: (job: Job, task: Task<Void, Never>)?
+    @Published private var current: (job: Job, task: Task<Void, Never>)?
 
     public init(pipeline: Pipeline = Pipeline(tools: .bundled()),
                 options: @escaping () -> ProcessingOptions = { .load() }) {

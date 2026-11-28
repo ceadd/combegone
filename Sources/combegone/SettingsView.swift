@@ -15,6 +15,9 @@ struct SettingsView: View {
 }
 
 private struct GeneralSettings: View {
+    @EnvironmentObject var updater: UpdateManager
+    @AppStorage(UpdateManager.Key.autoCheck) private var autoCheck = true
+    @AppStorage(UpdateManager.Key.autoInstall) private var autoInstall = true
     @AppStorage(K.replaceOriginal) private var replaceOriginal = defaults.replaceOriginal
     @AppStorage(K.useUserIni) private var useUserIni = defaults.useUserIni
 
@@ -39,6 +42,21 @@ private struct GeneralSettings: View {
                 } else {
                     Text("Saved as “Name (no ads)” in the same folder. The original is left untouched.")
                         .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            Section("Updates") {
+                Toggle("Check for updates automatically", isOn: $autoCheck)
+                Toggle("Download and install updates automatically", isOn: $autoInstall)
+                    .disabled(!autoCheck)
+                HStack {
+                    Text(updater.statusText).font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    if case .ready = updater.state {
+                        Button("Restart Now") { updater.restartNow() }
+                    } else {
+                        Button("Check Now") { Task { await updater.check(userInitiated: true) } }
+                            .disabled(updater.state == .checking)
+                    }
                 }
             }
             if hasUserIni {

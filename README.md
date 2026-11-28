@@ -44,13 +44,28 @@
 - **Tuned for cable TV:** uses the channel logo, silence, and scene changes, not just black frames, so breaks on channels that skip black frames are still caught.
 - **Protect the credits:** *Never cut the last N seconds* keeps end credits from being trimmed.
 - **Everything built in:** Comskip and FFmpeg are bundled inside the app. Nothing else to install.
+- **Automatic updates:** new versions install themselves, no re-downloading.
 
 ## Getting started
 
-1. Download **ComBeGone.zip** from [Releases](https://github.com/ceadd/combegone/releases/latest), unzip it, and drag **ComBeGone** to Applications.
-2. **First launch only:** right-click ComBeGone → **Open** → **Open**.
-   The app isn't signed with a paid Apple developer certificate, so macOS asks once. If there's no Open button, go to System Settings → Privacy & Security and click **Open Anyway**.
+1. Download **ComBeGone.zip** from [Releases](https://github.com/ceadd/combegone/releases/latest), unzip it, and drag **ComBeGone** into your **Applications** folder.
+2. Open it. The first time, macOS will warn that it "can't verify" the app. That's because ComBeGone isn't signed with a paid Apple developer certificate, not because anything is wrong. Get past it **once** with either option:
+
+   **Option A: Terminal (quickest).** Paste this and press Return:
+   ```bash
+   xattr -cr /Applications/ComBeGone.app
+   ```
+   Then open ComBeGone normally.
+
+   **Option B: System Settings (no Terminal).** Try to open ComBeGone and click **Done** on the warning. Go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway** next to ComBeGone, and confirm.
+
 3. Drop a recording on the window. That's it.
+
+### Updates
+
+ComBeGone updates itself. When a new version comes out, it downloads in the background and a banner appears. Click **Restart Now**, or just keep working and it installs the next time you quit. Updates clear the security flag automatically, so you won't see the warning again. You can turn this off in **Settings → General → Updates**.
+
+> Upgrading from 1.0.2 or older? Those versions can't update themselves. Download the latest version once by hand (and run the command above again); after that it's automatic.
 
 ## Settings
 

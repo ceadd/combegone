@@ -5,6 +5,7 @@ import CombegoneCore
 struct CombegoneApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var queue = JobQueue()
+    @StateObject private var updater = UpdateManager()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -17,9 +18,12 @@ struct CombegoneApp: App {
         Window("ComBeGone", id: "main") {
             ContentView()
                 .environmentObject(queue)
+                .environmentObject(updater)
                 .frame(minWidth: 560, minHeight: 420)
                 .onAppear {
                     appDelegate.attach { [queue] urls in queue.add(urls) }
+                    appDelegate.onQuit = { [updater] in updater.installOnQuitIfReady() }
+                    updater.checkOnLaunch()
                     ScreenshotMode.run(queue: queue, openWindow: openWindow, openSettings: openSettings)
                 }
         }
@@ -27,6 +31,7 @@ struct CombegoneApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About ComBeGone") { openWindow(id: "about") }
+                Button("Check for Updates…") { Task { await updater.check(userInitiated: true) } }
             }
             CommandGroup(replacing: .newItem) {}
         }
@@ -39,6 +44,7 @@ struct CombegoneApp: App {
 
         Settings {
             SettingsView()
+                .environmentObject(updater)
         }
     }
 }
@@ -46,6 +52,11 @@ struct CombegoneApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var handler: (([URL]) -> Void)?
     private var pending: [URL] = []
+    var onQuit: (() -> Void)?
+
+    func applicationWillTerminate(_ notification: Notification) {
+        MainActor.assumeIsolated { onQuit?() }
+    }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 

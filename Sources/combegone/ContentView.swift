@@ -4,12 +4,14 @@ import CombegoneCore
 
 struct ContentView: View {
     @EnvironmentObject var queue: JobQueue
+    @EnvironmentObject var updater: UpdateManager
     @State private var isTargeted = false
     @State private var showImporter = false
     @AppStorage(ProcessingOptions.Key.replaceOriginal) private var replaceOriginal = false
 
     var body: some View {
         VStack(spacing: 0) {
+            UpdateBanner()
             dropZone
                 .padding(20)
 
