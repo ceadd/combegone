@@ -111,6 +111,21 @@ public struct ProcessingOptions: Equatable, Sendable {
         int(Key.keepFirstSeconds, &o.keepFirstSeconds)
         int(Key.keepLastSeconds, &o.keepLastSeconds)
         int(Key.threadCount, &o.threadCount)
+        return o.sanitized()
+    }
+
+    /// Typed-in Settings values can be anything; keep them in ranges comskip handles.
+    public func sanitized() -> ProcessingOptions {
+        var o = self
+        func clamp(_ v: inout Int, _ r: ClosedRange<Int>) { v = min(max(v, r.lowerBound), r.upperBound) }
+        clamp(&o.minCommercialBreak, 1...3600); clamp(&o.maxCommercialBreak, 1...7200)
+        clamp(&o.minCommercialSize, 1...600); clamp(&o.maxCommercialSize, 1...3600)
+        clamp(&o.minShowSegment, 1...3600)
+        clamp(&o.keepFirstSeconds, 0...3600); clamp(&o.keepLastSeconds, 0...3600)
+        clamp(&o.threadCount, 1...32)
+        if o.maxCommercialBreak < o.minCommercialBreak { swap(&o.maxCommercialBreak, &o.minCommercialBreak) }
+        if o.maxCommercialSize < o.minCommercialSize { swap(&o.maxCommercialSize, &o.minCommercialSize) }
+        if o.detectMethods.isEmpty { o.detectMethods = ProcessingOptions().detectMethods }
         return o
     }
 

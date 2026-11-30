@@ -47,7 +47,7 @@ final class UpdaterTests: XCTestCase {
             return app
         }
         let target = try fakeApp("ComBeGone.app", version: "old")
-        let staged = try fakeApp("staged/ComBeGone.app", version: "new")
+        let staged = try fakeApp("combegone-update-TEST/ComBeGone.app", version: "new")
         setxattr(staged.path, "com.apple.quarantine", "0081;00000000;Test;", 19, 0, 0)
 
         let p = try UpdateInstaller.launchSwap(staged: staged, target: target, waitForPID: 0, relaunch: false)
@@ -55,7 +55,7 @@ final class UpdaterTests: XCTestCase {
         XCTAssertEqual(p.terminationStatus, 0)
         XCTAssertEqual(try String(contentsOf: target.appendingPathComponent("Contents/version.txt"), encoding: .utf8), "new")
         XCTAssertLessThan(getxattr(target.path, "com.apple.quarantine", nil, 0, 0, 0), 0, "quarantine flag should be gone")
-        XCTAssertFalse(fm.fileExists(atPath: staged.path))
+        XCTAssertFalse(fm.fileExists(atPath: staged.deletingLastPathComponent().path), "update work folder should be cleaned up")
         let leftovers = try fm.contentsOfDirectory(atPath: dir.path).filter { $0.contains(".old-") }
         XCTAssertEqual(leftovers, [])
     }

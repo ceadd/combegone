@@ -114,10 +114,16 @@ public enum UpdateInstaller {
         guard try run("/usr/bin/ditto", ["-x", "-k", zip.path, unzipDir.path]) == 0 else {
             throw UpdateError("The downloaded update couldn't be unzipped.")
         }
-        guard let app = try fm.contentsOfDirectory(at: unzipDir, includingPropertiesForKeys: nil)
+        guard let found = try fm.contentsOfDirectory(at: unzipDir, includingPropertiesForKeys: nil)
             .first(where: { $0.pathExtension == "app" }) else {
             throw UpdateError("The download didn't contain the app.")
         }
+
+        // Keep just the app: move it to the top of the work folder and drop the zip.
+        let app = work.appendingPathComponent(found.lastPathComponent)
+        try fm.moveItem(at: found, to: app)
+        try? fm.removeItem(at: zip)
+        try? fm.removeItem(at: unzipDir)
 
         guard let info = Bundle(url: app)?.infoDictionary,
               info["CFBundleIdentifier"] as? String == bundleID,
@@ -150,6 +156,8 @@ public enum UpdateInstaller {
           exit 1
         fi
         /usr/bin/xattr -cr "$target"
+        workdir=$(dirname "$staged")
+        case "$(basename "$workdir")" in combegone-update-*) rm -rf "$workdir" ;; esac
         [ "$relaunch" = 1 ] && /usr/bin/open "$target"
         exit 0
         """

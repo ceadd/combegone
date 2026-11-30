@@ -79,14 +79,18 @@ final class UpdateManager: ObservableObject {
         }
     }
 
-    /// Swap in the new version and reopen it. (Callers disable this while a file is processing.)
+    private var relaunchAfterInstall = false
+
+    /// Quit, install, and reopen. The install itself only starts once the app is really
+    /// quitting, so cancelling the quit (e.g. "Keep Working") leaves everything as it was.
     func restartNow() {
-        guard install(relaunch: true) else { return }
+        relaunchAfterInstall = true
         NSApp.terminate(nil)
+        relaunchAfterInstall = false   // still running: the quit was cancelled
     }
 
-    /// Called when the app quits: installs a downloaded update without reopening.
-    func installOnQuitIfReady() { _ = install(relaunch: false) }
+    /// Called from applicationWillTerminate: installs a downloaded update.
+    func installOnQuitIfReady() { _ = install(relaunch: relaunchAfterInstall) }
 
     private func install(relaunch: Bool) -> Bool {
         guard case .ready = state, let staged else { return false }

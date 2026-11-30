@@ -9,11 +9,12 @@ public struct Pipeline: Sendable {
     public func process(_ job: Job, options: ProcessingOptions = ProcessingOptions()) async {
         let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent("combegone-\(job.id.uuidString)")
-        defer { try? fm.removeItem(at: work) }
+        TempRegistry.shared.add(work)
+        defer { try? fm.removeItem(at: work); TempRegistry.shared.remove(work) }
 
         do {
+            try Preflight.check(input: job.input, tempDir: fm.temporaryDirectory)
             try fm.createDirectory(at: work, withIntermediateDirectories: true)
-            guard fm.isReadableFile(atPath: job.input.path) else { throw ProcessError(message: "Can't read the file.") }
 
             // 1. Length of the recording.
             job.stage = .detecting
@@ -29,8 +30,8 @@ public struct Pipeline: Sendable {
 
             let code = try await run(job, tools.comskip,
                                      Tools.comskipArgs(input: job.input, ini: ini, outputDir: work)) { line in
-                if let t = Self.leadingTimestamp(line), duration > 0 { job.progress = min(t / duration, 1) }
-            }
+                Self.leadingTimestamp(line).map { min($0 / duration, 1) }
+            }.code
             try Task.checkCancellation()
             let edlURL = work.appendingPathComponent(job.input.deletingPathExtension().lastPathComponent + ".edl")
             guard let edlText = try? String(contentsOf: edlURL, encoding: .utf8) else {
@@ -54,9 +55,10 @@ public struct Pipeline: Sendable {
             var parts: [URL] = []
             for (i, seg) in keep.enumerated() {
                 let part = work.appendingPathComponent("part\(i).\(ext)")
+                let before = doneSeconds
                 let c = try await run(job, tools.ffmpeg, Tools.segmentArgs(input: job.input, segment: seg, output: part)) { line in
-                    if let t = Self.ffmpegTime(line) { job.progress = min((doneSeconds + t) / total, 1) * 0.95 }
-                }
+                    Self.ffmpegTime(line).map { min((before + max($0, 0)) / total, 1) * 0.95 }
+                }.code
                 try Task.checkCancellation()
                 guard c == 0 else { throw ProcessError(message: "Cutting failed (ffmpeg exit \(c)).") }
                 doneSeconds += seg.length
@@ -67,9 +69,10 @@ public struct Pipeline: Sendable {
             try Tools.concatList(parts: parts).write(to: list, atomically: true, encoding: .utf8)
             // Join into a hidden file in the same folder, so the final rename/replace is instant and on the same disk.
             let tmpOut = job.input.deletingLastPathComponent()
-                .appendingPathComponent(".\(job.input.deletingPathExtension().lastPathComponent).combegone-\(job.id.uuidString.prefix(8)).\(ext)")
-            defer { try? fm.removeItem(at: tmpOut) }
-            let j = try await run(job, tools.ffmpeg, Tools.joinArgs(concatList: list, output: tmpOut)) { _ in }
+                .appendingPathComponent(".\(job.input.deletingPathExtension().lastPathComponent.prefix(80)).combegone-\(job.id.uuidString.prefix(8)).\(ext)")
+            TempRegistry.shared.add(tmpOut)
+            defer { try? fm.removeItem(at: tmpOut); TempRegistry.shared.remove(tmpOut) }
+            let j = try await run(job, tools.ffmpeg, Tools.joinArgs(concatList: list, output: tmpOut)) { _ in nil }.code
             try Task.checkCancellation()
             guard j == 0 else { throw ProcessError(message: "Joining failed (ffmpeg exit \(j)).") }
 
@@ -100,23 +103,29 @@ public struct Pipeline: Sendable {
 
     @MainActor
     private func probeDuration(_ job: Job, _ file: URL? = nil) async throws -> Double {
-        var out = ""
-        let code = try await run(job, tools.ffprobe, Tools.probeDurationArgs(input: file ?? job.input)) { out = $0 }
-        guard code == 0, let d = Double(out.trimmingCharacters(in: .whitespaces)), d > 0 else {
+        let r = try await run(job, tools.ffprobe, Tools.probeDurationArgs(input: file ?? job.input)) { _ in nil }
+        let value = r.lines.reversed().lazy.compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.first
+        guard r.code == 0, let d = value, d > 0, d.isFinite else {
             throw ProcessError(message: "This doesn't look like a video file ffmpeg can read.")
         }
         return d
     }
 
+    /// Runs a tool, batching its output lines and progress onto the main actor so a chatty
+    /// tool can't flood the UI. `progress` turns a line into 0...1 (or nil).
     @MainActor
     private func run(_ job: Job, _ exe: URL, _ args: [String],
-                     onLine: @escaping @MainActor (String) -> Void) async throws -> Int32 {
+                     progress: @escaping @Sendable (String) -> Double?) async throws -> (code: Int32, lines: [String]) {
         job.append("$ \(exe.lastPathComponent) \(args.joined(separator: " "))")
+        let sink = OutputSink()
         let code = try await ProcessRunner().run(exe, args) { line in
-            Task { @MainActor in job.append(line); onLine(line) }
+            if sink.add(line, progress: progress(line)) {
+                Task { @MainActor in sink.flush(into: job) }
+            }
         }
+        sink.flush(into: job)
         try Task.checkCancellation()
-        return code
+        return (code, sink.recent)
     }
 
     /// comskip progress lines start with the position, e.g. "0:12:34.56 - 18842 frames ..."
@@ -136,5 +145,38 @@ public struct Pipeline: Sendable {
         let parts = s.split(separator: ":")
         guard parts.count == 3, let h = Double(parts[0]), let m = Double(parts[1]), let sec = Double(parts[2]) else { return nil }
         return h * 3600 + m * 60 + sec
+    }
+}
+
+
+/// Collects tool output off the main thread; the first line after each flush asks for one.
+final class OutputSink: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pending: [String] = []
+    private var latest: Double?
+    private var flushScheduled = false
+    private var tail: [String] = []
+
+    /// Returns true when the caller should schedule a flush.
+    func add(_ line: String, progress: Double?) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        pending.append(line)
+        tail.append(line); if tail.count > 50 { tail.removeFirst(tail.count - 50) }
+        if let progress, progress.isFinite { latest = progress }
+        if flushScheduled { return false }
+        flushScheduled = true
+        return true
+    }
+
+    var recent: [String] { lock.lock(); defer { lock.unlock() }; return tail }
+
+    @MainActor
+    func flush(into job: Job) {
+        lock.lock()
+        let lines = pending, p = latest
+        pending.removeAll(); latest = nil; flushScheduled = false
+        lock.unlock()
+        if !lines.isEmpty { job.append(contentsOf: lines) }
+        if let p { job.progress = p }
     }
 }

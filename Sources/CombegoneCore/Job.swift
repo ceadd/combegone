@@ -27,8 +27,10 @@ public final class Job: ObservableObject, Identifiable {
 
     public init(input: URL) { self.input = input }
 
-    func append(_ line: String) {
-        log.append(line)
+    func append(_ line: String) { append(contentsOf: [line]) }
+
+    func append(contentsOf lines: [String]) {
+        log.append(contentsOf: lines)
         if log.count > 2000 { log.removeFirst(log.count - 2000) }
     }
 }
@@ -48,14 +50,32 @@ public final class JobQueue: ObservableObject {
     }
 
     public func add(_ urls: [URL]) {
-        let existing = Set(jobs.filter { !$0.stage.isFinished }.map(\.input))
-        for url in urls where !existing.contains(url) { jobs.append(Job(input: url)) }
+        var existing = Set(jobs.filter { !$0.stage.isFinished }.map { $0.input.standardizedFileURL })
+        for url in urls.map(\.standardizedFileURL) where Self.isProcessable(url) && !existing.contains(url) {
+            jobs.append(Job(input: url))
+            existing.insert(url)
+        }
         startNext()
+    }
+
+    /// Regular files only; skips folders and ComBeGone's own in-progress temp files.
+    static func isProcessable(_ url: URL) -> Bool {
+        guard url.isFileURL, !url.lastPathComponent.contains(".combegone-") else { return false }
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && !isDir.boolValue
     }
 
     public func cancel(_ job: Job) {
         if current?.job === job { current?.task.cancel() }
-        else if job.stage == .waiting { job.stage = .cancelled }
+        else if job.stage == .waiting { job.stage = .cancelled; objectWillChange.send() }
+    }
+
+    /// Stops everything right away (used when the app quits): kills running tools and
+    /// deletes temporary files, since the app won't live long enough to clean up normally.
+    public func shutdown() {
+        for job in jobs where job.stage == .waiting { job.stage = .cancelled }
+        current?.task.cancel()
+        TempRegistry.shared.removeAll()
     }
 
     public func remove(_ job: Job) {

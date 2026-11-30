@@ -21,6 +21,10 @@ final class PipelineIntegrationTests: XCTestCase {
         try FileManager.default.copyItem(at: URL(fileURLWithPath: path), to: sample)
     }
 
+    override func tearDown() async throws {
+        if let sample { try? FileManager.default.removeItem(at: sample.deletingLastPathComponent()) }
+    }
+
     private func run(_ options: ProcessingOptions) async -> Job {
         let job = Job(input: sample)
         await Pipeline(tools: tools).process(job, options: options)
@@ -74,6 +78,7 @@ final class KeepEndIntegrationTests: XCTestCase {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let copy = dir.appendingPathComponent("Ending.ts")
             try FileManager.default.copyItem(at: URL(fileURLWithPath: path), to: copy)
+            defer { try? FileManager.default.removeItem(at: dir) }
             let job = Job(input: copy)
             await Pipeline(tools: tools).process(job, options: o)
             guard case .done(_, _, let r, _) = job.stage else { XCTFail("stage \(job.stage)"); return 0 }
