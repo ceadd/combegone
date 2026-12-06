@@ -9,6 +9,9 @@ COMSKIP_COMMIT="${COMSKIP_COMMIT:-a140b6ac8bc8f596729e9052819affc779c3b377}"  # 
 MIN_MACOS="14.0"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# ffmpeg records its install prefix inside the binary (shown by `ffmpeg -version`).
+# Configure with a neutral path so the builder's home folder never ends up in a release.
+NEUTRAL_PREFIX="/opt/combegone"
 WORK="$ROOT/build/deps"
 SRC="$WORK/src"
 PREFIX="$WORK/prefix"
@@ -53,7 +56,7 @@ if [[ ! -f "$PREFIX/bin/ffmpeg" ]]; then
   rm -rf "$SRC/ffmpeg-${FFMPEG_VERSION}"
   tar -xJf "$SRC/ffmpeg.tar.xz" -C "$SRC"
   (cd "$SRC/ffmpeg-${FFMPEG_VERSION}" &&
-    ./configure --prefix="$PREFIX" \
+    ./configure --prefix="$NEUTRAL_PREFIX" \
       --arch=arm64 --cc=clang \
       --extra-cflags="-mmacosx-version-min=$MIN_MACOS" \
       --extra-ldflags="-mmacosx-version-min=$MIN_MACOS" --extra-libs=-liconv \
@@ -61,7 +64,12 @@ if [[ ! -f "$PREFIX/bin/ffmpeg" ]]; then
       --disable-autodetect --enable-zlib --enable-bzlib --enable-iconv \
       --enable-videotoolbox --enable-audiotoolbox \
       --disable-network --disable-ffplay --disable-doc --disable-debug &&
-    make -j"$JOBS" && make install)
+    make -j"$JOBS" && rm -rf "$WORK/ffstage" && make install DESTDIR="$WORK/ffstage")
+  # Move the staged install into PREFIX and point its pkg-config files there.
+  rsync -a "$WORK/ffstage$NEUTRAL_PREFIX/" "$PREFIX/"
+  for pc in "$PREFIX"/lib/pkgconfig/lib{avcodec,avformat,avutil,avfilter,avdevice,swscale,swresample,postproc}.pc; do
+    [[ -f "$pc" ]] && sed -i '' "s|^prefix=.*|prefix=$PREFIX|" "$pc"
+  done
 fi
 
 # ---------- comskip ----------
@@ -86,6 +94,14 @@ bad=0
 for b in "$OUT"/*; do
   if otool -L "$b" | tail -n +2 | awk '{print $1}' | grep -vE '^(/usr/lib/|/System/Library/)'; then
     echo "!! $b links non-system libraries" >&2; bad=1
+  fi
+done
+[[ $bad == 0 ]] || exit 1
+
+echo "==> checking that no build-machine paths are embedded"
+for b in "$OUT"/*; do
+  if LC_ALL=C grep -aqF -e "$HOME" -e "$ROOT" "$b"; then
+    echo "!! $b contains a path from this computer" >&2; bad=1
   fi
 done
 [[ $bad == 0 ]] || exit 1

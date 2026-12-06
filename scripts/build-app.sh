@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-VERSION="${VERSION:-1.0.4}"
+VERSION="${VERSION:-1.0.5}"
 APP="build/ComBeGone.app"
 
 for t in ffmpeg ffprobe comskip; do
@@ -16,6 +16,8 @@ BIN="$(swift build -c release --arch arm64 --show-bin-path)/combegone"
 rm -rf "$APP" build/combegone.app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/bin" "$APP/Contents/Resources/Licenses"
 cp "$BIN" "$APP/Contents/MacOS/combegone"
+# Drop debug info: it lists the source folders of the build computer.
+strip -S -x "$APP/Contents/MacOS/combegone"
 cp vendor/bin/ffmpeg vendor/bin/ffprobe vendor/bin/comskip "$APP/Contents/Resources/bin/"
 cp Resources/comskip.ini "$APP/Contents/Resources/"
 cp Resources/Licenses/*.txt "$APP/Contents/Resources/Licenses/"
@@ -51,6 +53,13 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+# Never ship a path from the build computer (home folder, project folder).
+if grep -rlaF -e "$HOME" -e "$ROOT" "$APP" >/dev/null; then
+  echo "!! the app contains a path from this computer:" >&2
+  grep -rlaF -e "$HOME" -e "$ROOT" "$APP" >&2
+  exit 1
+fi
 
 # Ad-hoc signature (no paid Apple developer account). Sign the tools, then the app.
 codesign --force --options runtime -s - "$APP"/Contents/Resources/bin/*
