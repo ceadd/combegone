@@ -37,7 +37,7 @@ struct CombegoneApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("About ComBeGone") { openWindow(id: "about") }
-                Button("Check for Updates…") { Task { await updater.check(userInitiated: true) } }
+                Button("Check for Updates…") { Task { await updater.checkFromMenu() } }
             }
             CommandGroup(replacing: .newItem) {}
         }
@@ -60,12 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pending: [URL] = []
     var onQuit: (() -> Void)?
     var isBusy: (() -> Bool)?
-    var skipQuitConfirmation = false
 
     /// Don't silently throw away a recording that's halfway through.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let busy = MainActor.assumeIsolated { isBusy?() ?? false }
-        guard busy, !skipQuitConfirmation, ScreenshotMode.outputDir == nil else { return .terminateNow }
+        guard busy, ScreenshotMode.outputDir == nil else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "A recording is still being processed."
         alert.informativeText = "If you quit now, it stops and nothing is saved for that file. Your original recording isn't touched."

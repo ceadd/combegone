@@ -14,7 +14,7 @@ let components: [Component] = [
               url: "https://github.com/ceadd/combegone", file: "combegone"),
     Component(name: "Comskip", version: "0.83.001", license: "GNU GPL v2",
               url: "https://github.com/erikkaashoek/Comskip", file: "comskip"),
-    Component(name: "FFmpeg", version: "6.1.2", license: "GNU GPL v2 or later (built with --enable-gpl)",
+    Component(name: "FFmpeg", version: "6.1.7", license: "GNU GPL v2 or later (built with --enable-gpl)",
               url: "https://ffmpeg.org", file: "ffmpeg"),
     Component(name: "Argtable", version: "2.13", license: "GNU LGPL v2 or later",
               url: "https://argtable.sourceforge.io", file: "argtable2"),

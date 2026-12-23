@@ -16,23 +16,39 @@ public final class TempRegistry: @unchecked Sendable {
 }
 
 public enum TempCleanup {
+    /// Work folders carry the process ID, so another running copy of the app knows to leave them alone.
+    static func name(for id: UUID, kind: String = "") -> String {
+        "combegone-\(kind)\(ProcessInfo.processInfo.processIdentifier)-\(id.uuidString)"
+    }
+
     /// Deletes "combegone-*" folders left in the temp directory by a crash or force-quit.
-    /// Call once at launch, before any work starts.
+    /// Skips folders of copies that are still running, and anything recent without a usable owner
+    /// (older versions didn't record one, and an update may be mid-install).
     @discardableResult
-    public static func removeLeftovers(in dir: URL = FileManager.default.temporaryDirectory) -> Int {
+    public static func removeLeftovers(in dir: URL = FileManager.default.temporaryDirectory, now: Date = Date()) -> Int {
         let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return 0 }
+        guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]) else { return 0 }
         var removed = 0
         for item in items where item.lastPathComponent.hasPrefix("combegone-") {
+            let isUpdate = item.lastPathComponent.hasPrefix("combegone-update-")
+            let fields = item.lastPathComponent.dropFirst(isUpdate ? 17 : 10).split(separator: "-")
+            let owner = fields.count == 6 ? fields.first.flatMap { pid_t($0) } : nil
+            if let owner, isRunning(owner) { continue }
+            let changed = (try? item.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            let age = now.timeIntervalSince(changed)
+            if owner == nil, age < 24 * 3600 { continue }
+            if isUpdate, age < 600 { continue }
             if (try? fm.removeItem(at: item)) != nil { removed += 1 }
         }
         return removed
     }
+
+    static func isRunning(_ pid: pid_t) -> Bool { pid > 0 && (kill(pid, 0) == 0 || errno == EPERM) }
 }
 
 /// Checks that can fail in seconds instead of after minutes of processing.
 public enum Preflight {
-    public static func check(input: URL, tempDir: URL, replace: Bool = false) throws {
+    public static func check(input: URL, tempDir: URL) throws {
         let fm = FileManager.default
         guard fm.isReadableFile(atPath: input.path) else {
             throw ProcessError(message: "ComBeGone can't read this file.")

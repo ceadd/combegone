@@ -34,8 +34,9 @@ extension Set where Element == DetectMethod {
 
 /// User-facing options. The defaults reproduce the original behaviour exactly.
 public struct ProcessingOptions: Equatable, Sendable {
-    /// Overwrite the original file (same name) instead of saving "<name> (no ads)".
+    /// Take the original's name instead of saving "<name> (no ads)"; the original goes to the Trash.
     public var replaceOriginal = false
+    public var cutMode = CutMode.automatic
     /// Prefer ~/.comskip.ini over the built-in settings when it exists (opt-in).
     public var useUserIni = false
 
@@ -64,7 +65,7 @@ public struct ProcessingOptions: Equatable, Sendable {
         guard customDetection else { return [] }
         return [
             "detect_method=\(detectMethods.bitmask)",
-            "excessive_length_modifier=\(trustLogo ? "1" : "0.01")",
+            "excessive_length_modifier=\(trustLogo ? "0.7" : "0.01")",
             "min_commercialbreak=\(minCommercialBreak)",
             "max_commercialbreak=\(maxCommercialBreak)",
             "min_show_segment_length=\(minShowSegment)",
@@ -79,6 +80,7 @@ public struct ProcessingOptions: Equatable, Sendable {
     public enum Key {
         public static let replaceOriginal = "replaceOriginal"
         public static let useUserIni = "useUserIni"
+        public static let cutMode = "cutMode"
         public static let customDetection = "customDetection"
         public static let detectMethod = "detectMethod"
         public static let trustLogo = "trustLogo"
@@ -98,6 +100,7 @@ public struct ProcessingOptions: Equatable, Sendable {
         func bool(_ k: String, _ v: inout Bool) { if d.object(forKey: k) != nil { v = d.bool(forKey: k) } }
         bool(Key.replaceOriginal, &o.replaceOriginal)
         bool(Key.useUserIni, &o.useUserIni)
+        if let m = d.string(forKey: Key.cutMode).flatMap(CutMode.init) { o.cutMode = m }
         bool(Key.customDetection, &o.customDetection)
         var mask = o.detectMethods.bitmask
         int(Key.detectMethod, &mask)
@@ -132,6 +135,7 @@ public struct ProcessingOptions: Equatable, Sendable {
     public func save(to d: UserDefaults = .standard) {
         d.set(replaceOriginal, forKey: Key.replaceOriginal)
         d.set(useUserIni, forKey: Key.useUserIni)
+        d.set(cutMode.rawValue, forKey: Key.cutMode)
         d.set(customDetection, forKey: Key.customDetection)
         d.set(detectMethods.bitmask, forKey: Key.detectMethod)
         d.set(trustLogo, forKey: Key.trustLogo)

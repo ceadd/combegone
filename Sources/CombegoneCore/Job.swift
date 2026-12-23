@@ -23,6 +23,8 @@ public final class Job: ObservableObject, Identifiable {
     public let input: URL
     @Published public var stage: JobStage = .waiting
     @Published public var progress: Double = 0
+    /// Something the user should know about a finished file (e.g. it was saved as a copy instead).
+    @Published public var note: String?
     @Published public private(set) var log: [String] = []
 
     public init(input: URL) { self.input = input }

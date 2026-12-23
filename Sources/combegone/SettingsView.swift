@@ -19,7 +19,16 @@ private struct GeneralSettings: View {
     @AppStorage(UpdateManager.Key.autoCheck) private var autoCheck = true
     @AppStorage(UpdateManager.Key.autoInstall) private var autoInstall = true
     @AppStorage(K.replaceOriginal) private var replaceOriginal = defaults.replaceOriginal
+    @AppStorage(K.cutMode) private var cutMode = defaults.cutMode.rawValue
     @AppStorage(K.useUserIni) private var useUserIni = defaults.useUserIni
+
+    private var cutHelp: String {
+        switch CutMode(rawValue: cutMode) ?? .automatic {
+        case .automatic: return "Copies the video untouched when that gives clean cuts. Otherwise it re-encodes the video so no ads are left behind."
+        case .lossless: return "Fastest, no quality loss. Some recordings will keep several seconds of ads at each cut."
+        case .exact: return "Re-encodes the video for precise cuts. Slower, with a very small quality loss."
+        }
+    }
 
     private var hasUserIni: Bool {
         FileManager.default.fileExists(atPath: FileManager.default.homeDirectoryForCurrentUser
@@ -36,13 +45,21 @@ private struct GeneralSettings: View {
                 .pickerStyle(.radioGroup)
                 .labelsHidden()
                 if replaceOriginal {
-                    Label("The original recording is overwritten with the cut version, keeping its name. This can't be undone.",
-                          systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.orange)
+                    Label("The cut version takes the original's name, and the original goes to the Trash. If the result looks wrong, the original is kept.",
+                          systemImage: "trash")
+                        .font(.callout).foregroundStyle(.secondary)
                 } else {
                     Text("Saved as “Name (no ads)” in the same folder. The original is left untouched.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
+            }
+            Section("Cutting") {
+                Picker("Cut quality", selection: $cutMode) {
+                    Text("Automatic (recommended)").tag(CutMode.automatic.rawValue)
+                    Text("Always lossless").tag(CutMode.lossless.rawValue)
+                    Text("Always exact").tag(CutMode.exact.rawValue)
+                }
+                Text(cutHelp).font(.callout).foregroundStyle(.secondary)
             }
             Section("Updates") {
                 Toggle("Check for updates automatically", isOn: $autoCheck)

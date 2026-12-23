@@ -22,6 +22,10 @@ struct JobRow: View {
             default:
                 Text(status).font(.caption).foregroundStyle(job.stage.isFailure ? .red : .secondary)
             }
+            if let note = job.note {
+                Label(note, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if case .failed = job.stage {
                 DisclosureGroup("Details", isExpanded: $showDetails) {
                     ScrollView {
@@ -58,7 +62,7 @@ struct JobRow: View {
         case .cutting: return "Cutting… \(Int(job.progress * 100))%"
         case .done(_, let breaks, let removed, let replaced):
             return "Done — \(breaks) break\(breaks == 1 ? "" : "s"), \(Self.duration(removed)) removed"
-                + (replaced ? " · original replaced" : "")
+                + (replaced ? " · original moved to Trash" : "")
         case .noCommercials: return "No commercials found — nothing to cut"
         case .failed(let msg): return "Failed: \(msg)"
         case .cancelled: return "Cancelled"

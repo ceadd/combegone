@@ -17,7 +17,7 @@ final class OptionsTests: XCTestCase {
         o.keepFirstSeconds = 10
         XCTAssertEqual(o.iniOverrides, [
             "detect_method=65",
-            "excessive_length_modifier=1",
+            "excessive_length_modifier=0.7",
             "min_commercialbreak=20",
             "max_commercialbreak=600",
             "min_show_segment_length=125",
@@ -45,6 +45,7 @@ final class OptionsTests: XCTestCase {
         o.customDetection = true
         o.detectMethods = [.logo, .sceneChange]
         o.maxCommercialBreak = 300
+        o.cutMode = .exact
         o.save(to: d)
         XCTAssertEqual(ProcessingOptions.load(from: d), o)
     }

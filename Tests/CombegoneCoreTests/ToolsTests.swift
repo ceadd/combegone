@@ -13,15 +13,19 @@ final class ToolsTests: XCTestCase {
         XCTAssertEqual(Tools.iniContents(base: "detect_method=43\n"), "output_edl=1\ndetect_method=43\n")
     }
 
-    func testSegmentArgsUseStreamCopy() {
-        let args = Tools.segmentArgs(input: URL(fileURLWithPath: "/r/a.ts"),
-                                     segment: TimeRange(start: 30.5, end: 600),
-                                     output: URL(fileURLWithPath: "/t/part1.ts"))
-        XCTAssertEqual(Array(args.prefix(6)), ["-nostdin", "-hide_banner", "-y", "-ss", "30.500", "-i"])
-        XCTAssertTrue(args.contains("/r/a.ts"))
-        XCTAssertEqual(args[args.firstIndex(of: "-t")! + 1], "569.500")
-        XCTAssertEqual(args[args.firstIndex(of: "-c")! + 1], "copy")
+    func testSegmentArgsCopyTrimsAfterSeeking() {
+        let args = Tools.segmentArgs(input: URL(fileURLWithPath: "/r/a.ts"), segment: TimeRange(start: 30, end: 600),
+                                     keyframe: 30, encoder: nil, output: URL(fileURLWithPath: "/t/part1.ts"))
+        XCTAssertEqual(Array(args.prefix(11)), ["-nostdin", "-hide_banner", "-y", "-ss", "28.000", "-i", "/r/a.ts",
+                                                "-ss", "1.900", "-t", "570.100"])
         XCTAssertEqual(args.last, "/t/part1.ts")
+    }
+
+    func testSegmentArgsFromTheStartDoNotSeek() {
+        let args = Tools.segmentArgs(input: URL(fileURLWithPath: "/r/a.ts"), segment: TimeRange(start: 0, end: 60),
+                                     keyframe: nil, encoder: nil, output: URL(fileURLWithPath: "/t/p.ts"))
+        XCTAssertFalse(args.contains("-ss"))
+        XCTAssertEqual(args[args.firstIndex(of: "-t")! + 1], "60.000")
     }
 
     func testConcatListEscapesQuotes() {

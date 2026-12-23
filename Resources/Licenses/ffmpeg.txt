@@ -1,4 +1,4 @@
-FFmpeg 6.1.2 — https://ffmpeg.org
+FFmpeg 6.1.7 — https://ffmpeg.org
 Configured with --enable-gpl, so this build is licensed under the GNU GPL v2 or later.
 
 # License

@@ -61,14 +61,25 @@ final class StabilityTests: XCTestCase {
         XCTAssertEqual(o.detectMethods.bitmask, 111)
     }
 
-    func testLeftoverTempFoldersAreRemovedButOthersKept() throws {
+    func testLeftoverCleanupSkipsRunningCopiesAndRecentUnknownFolders() throws {
+        let dir = try tempDir(), fm = FileManager.default, id = UUID().uuidString
+        let mine = TempCleanup.name(for: UUID()), dead = "combegone-99999999-\(id)", old = "combegone-\(id)"
+        let update = "combegone-update-99999999-\(id)"
+        for n in [mine, dead, old, update, "someone-else"] { try fm.createDirectory(at: dir.appendingPathComponent(n), withIntermediateDirectories: true) }
+        XCTAssertEqual(TempCleanup.removeLeftovers(in: dir), 1)
+        XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: dir.path)), [mine, old, update, "someone-else"])
+        XCTAssertEqual(TempCleanup.removeLeftovers(in: dir, now: Date().addingTimeInterval(2 * 86400)), 2)
+        XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: dir.path)), [mine, "someone-else"])
+    }
+
+    func testVeryLongNamesFitTheFileSystem() throws {
         let dir = try tempDir()
-        let fm = FileManager.default
-        for name in ["combegone-ABC", "combegone-update-XYZ", "someone-else"] {
-            try fm.createDirectory(at: dir.appendingPathComponent(name), withIntermediateDirectories: true)
+        for name in [String(repeating: "a", count: 250), String(repeating: "🎬", count: 60)] {
+            let out = OutputNaming.outputURL(for: dir.appendingPathComponent(name + ".ts"))
+            XCTAssertLessThanOrEqual(out.lastPathComponent.utf8.count, 255)
+            XCTAssertTrue(out.lastPathComponent.hasSuffix(" (no ads).ts"))
+            XCTAssertNoThrow(try Data().write(to: out))
         }
-        XCTAssertEqual(TempCleanup.removeLeftovers(in: dir), 2)
-        XCTAssertEqual(try fm.contentsOfDirectory(atPath: dir.path), ["someone-else"])
     }
 
     func testRegistryDeletesTrackedFilesOnShutdown() throws {

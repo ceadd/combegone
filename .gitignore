@@ -4,4 +4,3 @@ vendor/
 *.log
 .DS_Store
 .swiftpm/
-docs/superpowers/

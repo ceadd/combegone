@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-VERSION="${VERSION:-1.0.5}"
+VERSION="${VERSION:-1.0.6}"
 APP="build/ComBeGone.app"
 
 for t in ffmpeg ffprobe comskip; do
@@ -68,5 +68,13 @@ codesign --verify --deep --strict "$APP"
 
 rm -f build/combegone.zip build/ComBeGone.zip
 ditto -c -k --keepParent "$APP" build/ComBeGone.zip
+# Installed copies only accept updates signed with the project's private key.
+rm -f build/ComBeGone.zip.sig
+if swift scripts/sign-update.swift sign build/ComBeGone.zip; then
+  grep -qF "$(swift scripts/sign-update.swift public)" Sources/CombegoneCore/Updater.swift ||
+    { echo "!! the signing key doesn't match the public key in Updater.swift" >&2; exit 1; }
+else
+  echo "(not signed: fine for your own builds, but don't publish this zip as a release)"
+fi
 echo "==> $APP"
 echo "==> build/ComBeGone.zip (share this)"

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// "1.0.3" / "v1.0.3", compared numerically part by part.
@@ -27,6 +28,7 @@ public struct AppVersion: Comparable, CustomStringConvertible, Sendable {
 public struct ReleaseInfo: Sendable, Equatable {
     public var version: AppVersion
     public var zipURL: URL
+    public var signatureURL: URL
     public var pageURL: URL
     public var notes: String
 }
@@ -70,11 +72,24 @@ public enum UpdateChecker {
         guard let zip = r.assets.first(where: { $0.name == assetName }) else {
             throw UpdateError("The latest release has no \(assetName) to download.")
         }
-        return ReleaseInfo(version: version, zipURL: zip.browser_download_url, pageURL: r.html_url, notes: r.body ?? "")
+        guard let signature = r.assets.first(where: { $0.name == assetName + ".sig" }) else {
+            throw UpdateError("The latest release isn't signed, so it can't be installed automatically.")
+        }
+        return ReleaseInfo(version: version, zipURL: zip.browser_download_url, signatureURL: signature.browser_download_url, pageURL: r.html_url, notes: r.body ?? "")
     }
 }
 
 public enum UpdateInstaller {
+    /// Public half of the key that signs releases (see scripts/sign-update.swift).
+    static let publicKey = "RD734/dRb6V8FMLKKF//BrAgrqEnQqd33p45nIAJT3M="
+
+    static func isSigned(_ data: Data, signature: Data, publicKey: String = publicKey) -> Bool {
+        guard let raw = Data(base64Encoded: publicKey), let key = try? Curve25519.Signing.PublicKey(rawRepresentation: raw),
+              let text = String(data: signature, encoding: .utf8),
+              let sig = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+        return key.isValidSignature(sig, for: data)
+    }
+
     /// nil when the app at `target` can be replaced in place, otherwise a reason to show the user.
     public static func cannotReplaceReason(_ target: URL) -> String? {
         let path = target.path
@@ -94,11 +109,13 @@ public enum UpdateInstaller {
 
     /// Downloads and unpacks the release, checks it really is ComBeGone at the expected
     /// version, and clears the quarantine flag. Returns the staged .app, ready to swap in.
-    public static func stage(_ release: ReleaseInfo, bundleID: String,
+    public static func stage(_ release: ReleaseInfo, bundleID: String, publicKey: String? = nil,
                              progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> URL {
         let fm = FileManager.default
-        let work = fm.temporaryDirectory.appendingPathComponent("combegone-update-\(UUID().uuidString)")
+        let work = fm.temporaryDirectory.appendingPathComponent(TempCleanup.name(for: UUID(), kind: "update-"))
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
+        var finished = false
+        defer { if !finished { try? fm.removeItem(at: work) } }
 
         progress(0.05)
         let (downloaded, response) = try await URLSession.shared.download(from: release.zipURL)
@@ -107,6 +124,13 @@ public enum UpdateInstaller {
         }
         let zip = work.appendingPathComponent(UpdateChecker.assetName)
         try fm.moveItem(at: downloaded, to: zip)
+        let (signature, sigResponse) = try await URLSession.shared.data(from: release.signatureURL)
+        if let http = sigResponse as? HTTPURLResponse, http.statusCode != 200 {
+            throw UpdateError("Couldn't download the update's signature (status \(http.statusCode)).")
+        }
+        guard isSigned(try Data(contentsOf: zip, options: .mappedIfSafe), signature: signature, publicKey: publicKey ?? Self.publicKey) else {
+            throw UpdateError("The update's signature isn't valid, so it wasn't installed.")
+        }
         progress(0.7)
 
         let unzipDir = work.appendingPathComponent("unzipped")
@@ -137,17 +161,20 @@ public enum UpdateInstaller {
             throw UpdateError("The downloaded app is damaged (signature check failed).")
         }
         progress(1)
+        finished = true
         return app
     }
 
     /// Starts a small background script that waits for this app to quit, swaps the staged
     /// app into place, runs `xattr -cr` on it, and (optionally) opens it again.
     @discardableResult
-    public static func launchSwap(staged: URL, target: URL, waitForPID: Int32, relaunch: Bool) throws -> Process {
+    public static func launchSwap(staged: URL, target: URL, waitForPID: Int32, relaunch: Bool, maxWaitTicks: Int = 300) throws -> Process {
         let script = """
         pid="$1"; staged="$2"; target="$3"; relaunch="$4"
         if [ "$pid" -gt 0 ]; then
-          n=0; while kill -0 "$pid" 2>/dev/null && [ $n -lt 300 ]; do sleep 0.2; n=$((n+1)); done
+          n=0; while kill -0 "$pid" 2>/dev/null && [ $n -lt "$5" ]; do sleep 0.2; n=$((n+1)); done
+          # Never swap the app while it is still running; the next launch will offer the update again.
+          kill -0 "$pid" 2>/dev/null && exit 1
         fi
         backup="$target.old-$$"
         if mv "$target" "$backup" 2>/dev/null; then
@@ -163,7 +190,7 @@ public enum UpdateInstaller {
         """
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", script, "combegone-update", String(waitForPID), staged.path, target.path, relaunch ? "1" : "0"]
+        p.arguments = ["-c", script, "combegone-update", String(waitForPID), staged.path, target.path, relaunch ? "1" : "0", String(maxWaitTicks)]
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice

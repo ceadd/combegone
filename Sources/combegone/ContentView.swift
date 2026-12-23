@@ -54,7 +54,7 @@ struct ContentView: View {
                 .font(.title3.weight(.medium))
             Button("Choose Files…") { showImporter = true }
                 .controlSize(.large)
-            Text(replaceOriginal ? "Originals are replaced with the cut version (change in Settings)."
+            Text(replaceOriginal ? "Originals go to the Trash and are replaced with the cut version (change in Settings)."
                                  : "A copy without commercials is saved next to each original.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

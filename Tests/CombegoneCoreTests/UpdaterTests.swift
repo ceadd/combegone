@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import CombegoneCore
 
@@ -16,7 +17,8 @@ final class UpdaterTests: XCTestCase {
         {"tag_name":"v1.0.3","html_url":"https://github.com/ceadd/combegone/releases/tag/v1.0.3",
          "body":"notes","draft":false,"prerelease":false,
          "assets":[{"name":"other.txt","browser_download_url":"https://example.com/other.txt"},
-                   {"name":"ComBeGone.zip","browser_download_url":"https://github.com/ceadd/combegone/releases/download/v1.0.3/ComBeGone.zip"}]}
+                   {"name":"ComBeGone.zip","browser_download_url":"https://github.com/ceadd/combegone/releases/download/v1.0.3/ComBeGone.zip"},
+                   {"name":"ComBeGone.zip.sig","browser_download_url":"https://github.com/ceadd/combegone/releases/download/v1.0.3/ComBeGone.zip.sig"}]}
         """
         let r = try UpdateChecker.parse(Data(json.utf8))
         XCTAssertEqual(r.version, AppVersion("1.0.3"))
@@ -27,6 +29,37 @@ final class UpdaterTests: XCTestCase {
     func testReleaseWithoutZipIsRejected() {
         let json = #"{"tag_name":"v1.0.3","html_url":"https://x","body":"","assets":[]}"#
         XCTAssertThrowsError(try UpdateChecker.parse(Data(json.utf8)))
+    }
+
+    func testUnsignedReleaseIsRejected() {
+        let json = #"{"tag_name":"v9.0","html_url":"https://x","body":"","assets":[{"name":"ComBeGone.zip","browser_download_url":"https://x/z"}]}"#
+        XCTAssertThrowsError(try UpdateChecker.parse(Data(json.utf8)))
+    }
+
+    func testSignatureMustMatchKeyAndContents() throws {
+        let key = Curve25519.Signing.PrivateKey(), other = Curve25519.Signing.PrivateKey()
+        let pub = key.publicKey.rawRepresentation.base64EncodedString()
+        let zip = Data("the update".utf8)
+        let sig = Data(try key.signature(for: zip).base64EncodedString().utf8)
+        XCTAssertTrue(UpdateInstaller.isSigned(zip, signature: sig, publicKey: pub))
+        XCTAssertFalse(UpdateInstaller.isSigned(Data("tampered".utf8), signature: sig, publicKey: pub))
+        XCTAssertFalse(UpdateInstaller.isSigned(zip, signature: Data(try other.signature(for: zip).base64EncodedString().utf8), publicKey: pub))
+        XCTAssertFalse(UpdateInstaller.isSigned(zip, signature: Data("junk".utf8), publicKey: pub))
+        XCTAssertFalse(UpdateInstaller.isSigned(zip, signature: sig), "a stranger's key must not match the built-in one")
+    }
+
+    func testSwapNeverReplacesAnAppThatIsStillRunning() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("cg-swap-\(UUID())")
+        defer { try? fm.removeItem(at: dir) }
+        let target = dir.appendingPathComponent("App.app"), staged = dir.appendingPathComponent("new/App.app")
+        for u in [target, staged] { try fm.createDirectory(at: u, withIntermediateDirectories: true) }
+        try Data().write(to: target.appendingPathComponent("old"))
+        let p = try UpdateInstaller.launchSwap(staged: staged, target: target, waitForPID: ProcessInfo.processInfo.processIdentifier,
+                                               relaunch: false, maxWaitTicks: 2)
+        p.waitUntilExit()
+        XCTAssertEqual(p.terminationStatus, 1)
+        XCTAssertTrue(fm.fileExists(atPath: target.appendingPathComponent("old").path))
     }
 
     func testTranslocatedOrReadOnlyLocationsCannotUpdate() {

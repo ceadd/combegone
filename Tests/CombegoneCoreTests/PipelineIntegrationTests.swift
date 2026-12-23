@@ -36,19 +36,23 @@ final class PipelineIntegrationTests: XCTestCase {
         let job = await run(ProcessingOptions())
         guard case .done(let output, _, let removed, false) = job.stage else { return XCTFail("stage: \(job.stage)") }
         XCTAssertTrue(output.lastPathComponent.contains("(no ads)"))
-        XCTAssertGreaterThan(removed, 30)
+        XCTAssertEqual(removed, 61, accuracy: 4, "only the ads should go; removing more means show was deleted")
         XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: sample.path)[.size] as! Int, before)
     }
 
     func testReplaceOriginalKeepsNameAndShrinksFile() async throws {
         let before = try FileManager.default.attributesOfItem(atPath: sample.path)[.size] as! Int
         var o = ProcessingOptions(); o.replaceOriginal = true
-        let job = await run(o)
+        var pipeline = Pipeline(tools: tools)
+        let trashed = sample.deletingLastPathComponent().appendingPathComponent("trashed")
+        pipeline.trash = { try FileManager.default.moveItem(at: $0, to: trashed) }
+        let job = Job(input: sample)
+        await pipeline.process(job, options: o)
         guard case .done(let output, _, _, true) = job.stage else { return XCTFail("stage: \(job.stage)") }
         XCTAssertEqual(output.standardizedFileURL.path, sample.standardizedFileURL.path)
         XCTAssertLessThan(try FileManager.default.attributesOfItem(atPath: sample.path)[.size] as! Int, before)
         let leftovers = try FileManager.default.contentsOfDirectory(atPath: sample.deletingLastPathComponent().path)
-        XCTAssertEqual(leftovers, [sample.lastPathComponent])
+        XCTAssertEqual(Set(leftovers), [sample.lastPathComponent, "trashed"], "the original is kept in the Trash")
     }
 
     func testCustomDetectionSettingsReachComskip() async throws {

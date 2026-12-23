@@ -39,8 +39,8 @@
 ## Features
 
 - **Drag and drop:** drop one file or a whole stack on the window, the Dock icon, or use **Open With → ComBeGone**. Each file gets its own progress bar.
-- **Your original stays safe:** the cleaned copy is saved next to it as `Name (no ads)`. Prefer to save space? Switch on *Replace the original file* in Settings.
-- **Fast and lossless:** commercials are cut out without re-encoding, so there's no quality loss.
+- **Your original stays safe:** the cleaned copy is saved next to it as `Name (no ads)`. Prefer one file? Switch on *Replace the original file* in Settings; the original goes to the Trash.
+- **Clean cuts:** the video is copied without quality loss when that gives clean cuts, as it does for most broadcast recordings. When it would leave ads behind, the video is re-encoded so the cuts are exact.
 - **Tuned for cable TV:** uses the channel logo, silence, and scene changes, not just black frames, so breaks on channels that skip black frames are still caught.
 - **Protect the credits:** *Never cut the last N seconds* keeps end credits from being trimmed.
 - **Everything built in:** Comskip and FFmpeg are bundled inside the app. Nothing else to install.
@@ -63,7 +63,7 @@
 
 ### Updates
 
-ComBeGone updates itself. When a new version comes out, it downloads in the background and a banner appears. Click **Restart Now**, or just keep working and it installs the next time you quit. Updates clear the security flag automatically, so you won't see the warning again. You can turn this off in **Settings → General → Updates**.
+ComBeGone updates itself. When a new version comes out, it downloads in the background and a banner appears. Click **Restart Now**, or just keep working and it installs the next time you quit. Updates are signed, and ComBeGone refuses any that weren't made with the project's key. They also clear the security flag automatically, so you won't see the warning again. You can turn this off in **Settings → General → Updates**.
 
 > Upgrading from 1.0.2 or older? Those versions can't update themselves. Download the latest version once by hand (and run the command above again); after that it's automatic.
 
@@ -84,7 +84,7 @@ Click the ⚙︎ in the top-right corner. The defaults work well, so you only ne
 | Some ads slip through | **Use custom detection settings**, then turn on more cues under **Look for** |
 | You have your own tuned `~/.comskip.ini` | General → **Use my ~/.comskip.ini** |
 
-Cuts land on the nearest keyframe, so an edge can occasionally be off by about a second.
+**About cut accuracy:** video can only be copied from certain frames (keyframes), and some recordings have them many seconds apart. *Automatic* re-encodes the video when copying would leave more than about a second of ads at a cut. Choose *Always lossless* or *Always exact* under **Settings → General → Cutting** to override that.
 
 ## About and licenses
 
@@ -92,7 +92,7 @@ Cuts land on the nearest keyframe, so an edge can occasionally be off by about a
   <img src="docs/images/about.png" width="420" alt="About ComBeGone, with licenses for every bundled component">
 </p>
 
-ComBeGone is free software under the **GNU GPL v2 or later**. It bundles Comskip (GPL-2.0), FFmpeg 6.1.2 (GPL build) and Argtable 2.13 (LGPL). The full license text of each is in the app under **ComBeGone → About ComBeGone** and in [`THIRD_PARTY.md`](THIRD_PARTY.md).
+ComBeGone is free software under the **GNU GPL v2 or later**. It bundles Comskip (GPL-2.0), FFmpeg 6.1.7 (GPL build) and Argtable 2.13 (LGPL). The full license text of each is in the app under **ComBeGone → About ComBeGone** and in [`THIRD_PARTY.md`](THIRD_PARTY.md).
 
 ## Building from source
 
@@ -100,7 +100,7 @@ You need Xcode, plus `autoconf`, `automake`, `libtool` and `pkg-config` (e.g. fr
 
 ```bash
 make        # builds ffmpeg + comskip (first time ~10–20 min), then build/ComBeGone.app and build/ComBeGone.zip
-make test   # unit tests
+make test   # unit tests; see scripts/make-samples.sh for the slower tests with real video
 ```
 
 To refresh the screenshots in this README: `scripts/screenshots.sh demo1.ts demo2.ts …`

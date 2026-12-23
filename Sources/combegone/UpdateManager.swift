@@ -36,6 +36,22 @@ final class UpdateManager: ObservableObject {
         defaults.register(defaults: [Key.autoCheck: true, Key.autoInstall: true])
     }
 
+    /// "Check for Updates…" in the menu: always answers, even when there's nothing to install.
+    func checkFromMenu() async {
+        await check(userInitiated: true)
+        let alert = NSAlert()
+        switch state {
+        case .upToDate: alert.messageText = "ComBeGone is up to date."
+        case .ready: alert.messageText = "An update is ready."
+        case .failed, .unavailable:
+            alert.messageText = "ComBeGone couldn't update."
+            alert.alertStyle = .warning
+        default: return
+        }
+        alert.informativeText = statusText
+        alert.runModal()
+    }
+
     /// Called once at launch: checks at most once a day.
     func checkOnLaunch() {
         guard isRealAppBundle, ScreenshotMode.outputDir == nil, defaults.bool(forKey: Key.autoCheck) else { return }

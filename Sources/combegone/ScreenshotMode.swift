@@ -30,6 +30,7 @@ enum ScreenshotMode {
                 if done && busy { break }
                 await pause(0.25)
             }
+            await pause(0.8) // let the progress bar finish animating
             snap(title: "ComBeGone", to: dir.appendingPathComponent("main-working.png"))
 
             UserDefaults.standard.set(1, forKey: "com_apple_SwiftUI_Settings_selectedTabIndex")
